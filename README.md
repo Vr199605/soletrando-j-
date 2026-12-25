@@ -10,3 +10,8 @@ Jogo de soletração por voz, em português, com competição de 2 a 8 jogadores
 5. Repita a palavra e diga "sim" para confirmar.
 
 Acentos: "A com acento agudo", "A com til". Também vale "cê cedilha", "hífen", "dois erres" e "B de bola".
+
+## Recursos
+- Categorias: Geral, Infantil, Bíblico, Concurso, Acentos e Minha lista (`palavra | significado | frase`).
+- Ranking e revisão dos erros, salvos no aparelho.
+- Telão e controle do juiz: abra o jogo por um link HTTPS, toque em "Parear celular do juiz" e abra no celular o link exibido.
