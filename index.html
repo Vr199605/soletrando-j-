@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soletra Já</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#fff;text-align:center;
+background:radial-gradient(ellipse at 15% -10%,#3b6ff0aa,transparent 45%),radial-gradient(ellipse at 85% -10%,#ffd24a55,transparent 45%),#071033}
+main{max-width:760px;margin:auto;padding:16px}
+h1{font-size:clamp(2.2rem,9vw,4rem);margin:8px 0;color:#ffd24a;text-shadow:0 0 24px #ffb300aa,0 4px 0 #7a5200;letter-spacing:2px}
+.card{background:#0d1b55e6;border:2px solid #ffd24a;border-radius:20px;padding:18px;margin:12px 0;box-shadow:0 10px 40px #0008}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 18px;margin:5px;background:#2e55d4;color:#fff;cursor:pointer;min-height:48px;touch-action:manipulation}
+button.gold-btn{background:linear-gradient(#ffe07a,#f0b000);color:#271b00;font-size:1.15rem}
+button.no{background:#b3263e}button:disabled{opacity:.4;cursor:default}
+input{font:inherit;width:100%;max-width:320px;display:block;margin:8px auto;padding:12px;border-radius:10px;border:2px solid #4a6ae0;background:#fff;color:#111}
+.hide{display:none!important}
+#who{font-size:2rem;margin:4px}#clock{font-size:3rem;font-weight:800;color:#ffd24a}
+#letters{min-height:66px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}
+.tile{width:44px;height:56px;display:grid;place-items:center;font-size:1.8rem;font-weight:800;border-radius:8px;background:#ffd24a;color:#1a1200;animation:pop .2s}
+.tile.typed{background:#cfd8ff;border-bottom:6px solid #6c7cc4}
+@keyframes pop{from{transform:scale(.3)}}
+#msg{min-height:1.4em;color:#cfe0ff}#msg.bad,h2.bad{color:#ff8192}h2.ok{color:#6dffa8}
+.answer{font-size:1.9rem;font-weight:800;color:#ffd24a;overflow-wrap:anywhere}.gold{color:#ffd24a;font-weight:700}
+#result{animation:pop .35s}
+.chip{display:inline-block;margin:4px;padding:6px 12px;border-radius:99px;background:#1b2d7a}
+.chip.now{outline:3px solid #ffd24a}.chip.out{opacity:.4;text-decoration:line-through}
+.key{min-width:44px;padding:8px;margin:3px;background:#24398f}
+.row{font-size:1.3rem;margin:10px}.small{font-size:.9rem;color:#b9c6f5}#warn{color:#ff9aa8;font-weight:700}
+</style></head><body><main>
+<h1>SOLETRA JÁ</h1>
+<div id="setup" class="card">
+  <p id="warn"></p>
+  <div id="resume" class="hide"><button id="bResume" class="gold-btn">Continuar partida salva</button></div>
+  <p>Quem vai competir? (2 a 8 jogadores)</p>
+  <div id="names"></div>
+  <button id="bAdd">+ Jogador</button><button id="bDel">− Jogador</button>
+  <p><label class="small"><input type="checkbox" id="judgeOpt" style="display:inline;width:auto;margin:0 6px">Modo juiz (uma pessoa pode espiar a palavra e ler em voz alta)</label></p>
+  <button id="bPlay" class="gold-btn">Começar competição</button><button id="bTrain">Treinar sozinho</button>
+  <p class="small">Como jogar: ouça a palavra, peça ajuda se quiser, diga a palavra, soletre pausadamente e repita a palavra no final.<br>
+  Acentos: "A com acento agudo", "A com til", "E com circunflexo". Também vale "cê cedilha", "hífen", "dois erres" e "B de bola".<br>
+  Correções: "apagar", "limpar". Use o Chrome ou o Edge, com internet.</p>
+</div>
+<div id="game" class="hide">
+  <div id="score"></div>
+  <div id="turn" class="card">
+    <div id="phaseName" class="small"></div><div id="who"></div><p id="notice" class="gold"></p>
+    <div id="startBox"><button id="bGo" class="gold-btn">🎤 Ouvir minha palavra</button></div>
+    <div id="play">
+      <div id="clock">60</div><div id="mic" class="small"></div><button id="bMic">Reativar microfone</button>
+      <div id="letters"></div>
+      <button id="bRep">🔁 Repita</button><button id="bSig">📖 Significado</button><button id="bFra">💬 Frase</button><br>
+      <button id="bStart" class="gold-btn">Começar a soletrar</button>
+      <div id="spellTools">
+        <button id="bUndo">⌫ Apagar</button><button id="bClear">Limpar</button><button id="bDone" class="gold-btn">Confirmar</button>
+        <details><summary class="small">Teclado (se o microfone falhar; fica marcado)</summary><div id="keys"></div></details>
+      </div>
+      <div id="confirmTools"><button id="bYes" class="gold-btn">Sim, confirmo</button><button id="bNo" class="no">Voltar</button></div>
+      <div id="judge"><button id="bPeek">👁 Segure para ver (só o juiz)</button><p id="secret" class="gold"></p></div>
+    </div>
+  </div>
+  <div id="result" class="card"><div id="verdict"></div><button id="bNext" class="gold-btn">Próximo</button></div>
+  <button id="bQuit" class="small">Encerrar partida</button>
+</div>
+<div id="end" class="card hide"><h2 id="endTitle"></h2><div id="podium"></div><button id="bAgain" class="gold-btn">Jogar de novo</button></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script>
+'use strict';
+const RAW=`
+#0
+casa|Construção onde as pessoas moram.|A minha casa tem um quintal grande.
+escola|Lugar onde se ensina e se aprende.|A escola fica perto da praça.
+amizade|Laço de carinho entre pessoas que se querem bem.|A amizade deles começou na infância.
+janela|Abertura na parede para entrar luz e ar.|Abra a janela, por favor.
+cachorro|Animal doméstico que late.|O cachorro correu pelo parque.
+floresta|Grande área coberta de árvores.|A floresta abriga muitos animais.
+bicicleta|Veículo de duas rodas movido a pedaladas.|Ganhei uma bicicleta nova.
+chuva|Água que cai das nuvens.|A chuva refrescou a tarde.
+pássaro|Animal com penas e bico, geralmente capaz de voar.|O pássaro cantou no galho.
+coração|Órgão que bombeia o sangue.|O coração bate mais forte na corrida.
+família|Grupo de pessoas unidas por parentesco ou afeto.|Minha família almoça junta aos domingos.
+jardim|Terreno onde se cultivam flores e plantas.|As rosas do jardim floresceram.
+relógio|Instrumento que marca as horas.|O relógio da sala parou.
+abelha|Inseto que produz mel.|A abelha pousou na flor.
+borboleta|Inseto de asas coloridas que já foi lagarta.|Uma borboleta amarela entrou pela porta.
+caderno|Conjunto de folhas usado para escrever.|Anotei a receita no caderno.
+estrela|Astro que tem luz própria.|Uma estrela brilhava no céu.
+girafa|Animal de pescoço muito comprido.|A girafa comeu folhas no alto da árvore.
+montanha|Grande elevação natural do terreno.|Subimos a montanha bem cedo.
+palhaço|Artista que faz o público rir no circo.|O palhaço tropeçou de propósito.
+sorvete|Sobremesa gelada e cremosa.|Tomei um sorvete de morango.
+travesseiro|Almofada onde se apoia a cabeça para dormir.|Meu travesseiro é muito macio.
+açúcar|Substância doce usada em alimentos.|Coloquei pouco açúcar no café.
+música|Arte de combinar sons.|A música animou a festa.
+árvore|Planta grande com tronco de madeira.|A árvore dá uma boa sombra.
+cozinha|Cômodo onde se preparam as refeições.|O cheiro do bolo veio da cozinha.
+tesoura|Instrumento de duas lâminas usado para cortar.|Cortei o papel com a tesoura.
+guitarra|Instrumento elétrico de cordas.|Ele toca guitarra em uma banda.
+queijo|Alimento feito de leite coalhado.|O pão com queijo está pronto.
+foguete|Veículo que viaja ao espaço.|O foguete decolou de manhã.
+tartaruga|Réptil com casco que costuma andar devagar.|A tartaruga nadou até a praia.
+professor|Profissional que ensina.|O professor explicou a lição.
+blusa|Peça de roupa que cobre o tronco.|Ela vestiu uma blusa azul.
+planeta|Corpo celeste que gira em torno de uma estrela.|A Terra é o nosso planeta.
+brinquedo|Objeto feito para a diversão das crianças.|O menino guardou o brinquedo.
+dinheiro|Meio usado para pagar compras.|Guardei o dinheiro na carteira.
+farmácia|Loja que vende remédios.|Fui à farmácia comprar um curativo.
+lâmpada|Objeto que produz luz elétrica.|A lâmpada da varanda queimou.
+médico|Profissional que cuida da saúde dos doentes.|O médico pediu repouso.
+orelha|Parte externa do órgão da audição.|O gato coçou a orelha.
+pipoca|Grão de milho estourado no calor.|Fizemos pipoca para ver o filme.
+sapato|Calçado que cobre o pé.|O sapato ficou apertado.
+tomate|Fruto vermelho muito usado em saladas.|Cortei o tomate em rodelas.
+vassoura|Utensílio para varrer o chão.|A vassoura está atrás da porta.
+xícara|Pequeno recipiente com asa, para café ou chá.|Tomei uma xícara de café.
+zebra|Animal listrado de preto e branco.|A zebra pastava na savana.
+girassol|Flor amarela que se volta para a luz.|O girassol se abriu de manhã.
+macarrão|Massa em fios ou tubos, cozida em água.|O macarrão ficou no ponto.
+guarda-chuva|Objeto portátil que protege das águas do céu.|Não esqueça o guarda-chuva.
+beija-flor|Ave pequena que paira no ar e suga néctar.|O beija-flor visitou o vaso.
+#1
+exceção|Aquilo que foge à regra.|Toda regra tem uma exceção.
+pesquisa|Investigação feita para descobrir informações.|A pesquisa durou dois meses.
+privilégio|Vantagem concedida a poucos.|Foi um privilégio conhecer o autor.
+ansioso|Que está inquieto à espera de algo.|Ele ficou ansioso antes da prova.
+análise|Exame detalhado de cada parte de algo.|A análise mostrou bons resultados.
+paralisar|Interromper o movimento ou o funcionamento.|A greve pode paralisar a fábrica.
+atrasado|Que chegou depois da hora marcada.|O ônibus está atrasado.
+beneficente|Que faz caridade ou ajuda quem precisa.|Participamos de um bazar beneficente.
+cabeleireiro|Profissional que corta e penteia os fios da cabeça.|O cabeleireiro fez um corte moderno.
+mortadela|Embutido grande feito de carne e gordura.|Pedi um sanduíche de mortadela.
+empecilho|Aquilo que atrapalha ou impede.|A chuva não foi um empecilho.
+reivindicar|Exigir algo que se considera um direito.|Os moradores vão reivindicar melhorias.
+sobrancelha|Faixa de pelos acima do olho.|Ele levantou uma sobrancelha.
+meteorologia|Ciência que estuda o tempo e a atmosfera.|A meteorologia prevê sol.
+prazeroso|Que dá satisfação e alegria.|O passeio foi muito prazeroso.
+jiló|Fruto verde de sabor amargo.|Minha avó refogou o jiló.
+jiboia|Grande serpente sem veneno que aperta a presa.|A jiboia descansava no galho.
+ideia|Representação criada pelo pensamento.|Tive uma ideia para o trabalho.
+heroico|Que demonstra enorme bravura.|O bombeiro teve um gesto heroico.
+assembleia|Reunião de muitas pessoas para decidir algo.|A assembleia aprovou a proposta.
+tranquilo|Calmo e sem agitação.|O domingo foi tranquilo.
+linguiça|Embutido fino de carne temperada.|A linguiça está na grelha.
+pinguim|Ave que não voa e nada muito bem no frio.|O pinguim mergulhou no mar gelado.
+enxaqueca|Dor de cabeça forte e recorrente.|A enxaqueca passou com o descanso.
+enxergar|Perceber pela visão.|Sem óculos não consigo enxergar.
+mexerica|Fruta cítrica fácil de descascar.|Descasquei uma mexerica madura.
+chuchu|Legume verde de sabor suave.|Fiz um refogado de chuchu.
+berinjela|Legume de casca roxa.|A berinjela foi assada no forno.
+gorjeta|Quantia extra dada por um bom serviço.|Deixamos uma gorjeta ao garçom.
+majestade|Grandeza própria de reis e rainhas.|A majestade do castelo impressiona.
+vertigem|Sensação de tontura, comum em lugares altos.|A altura me deu vertigem.
+ascensão|Ato de subir ou progredir.|Sua ascensão na carreira foi rápida.
+consciência|Percepção que se tem de si e dos próprios atos.|Dormiu com a consciência limpa.
+disciplina|Respeito a regras e constância nos deveres.|O atleta treina com disciplina.
+fascinante|Que encanta e prende a atenção.|O documentário é fascinante.
+piscina|Tanque de água para nadar.|A piscina está cheia.
+obsessão|Ideia fixa que não sai da cabeça.|A limpeza virou uma obsessão.
+pêssego|Fruta de casca aveludada e caroço grande.|Comi um pêssego suculento.
+sucesso|Resultado feliz de um esforço.|A peça foi um sucesso.
+hesitar|Ficar em dúvida antes de agir.|Não vá hesitar na hora de responder.
+herança|Bens deixados por alguém que morreu.|A casa foi uma herança do avô.
+úmido|Levemente molhado.|O pano ainda está úmido.
+rubrica|Assinatura abreviada.|Coloque sua rubrica em cada página.
+ruim|Que não é bom.|O sinal do celular está ruim.
+recorde|Melhor marca já alcançada.|A nadadora bateu o recorde.
+através|De um lado a outro de algo.|A luz passou através do vidro.
+atrás|Na parte posterior.|O gato se escondeu atrás do sofá.
+micro-ondas|Forno que aquece alimentos por radiação.|Esquentei o leite no micro-ondas.
+bem-vindo|Recebido com alegria.|Você é sempre bem-vindo aqui.
+autoestima|Valor que a pessoa dá a si mesma.|O elogio melhorou sua autoestima.
+#2
+idiossincrasia|Maneira própria e peculiar de cada pessoa reagir.|Cada artista tem sua idiossincrasia.
+paralelepípedo|Pedra usada em calçamento, com faces retangulares.|A rua antiga é de paralelepípedo.
+otorrinolaringologista|Médico de ouvido, nariz e garganta.|Marquei consulta com o otorrinolaringologista.
+inconstitucional|Que contraria a lei maior de um país.|O tribunal considerou a lei inconstitucional.
+ornitorrinco|Mamífero com bico que põe ovos.|O ornitorrinco vive na Austrália.
+efêmero|Que dura muito pouco.|O brilho do cometa foi efêmero.
+resplandecente|Que brilha intensamente.|O sol surgiu resplandecente.
+perspicácia|Capacidade de perceber as coisas com agudeza.|A detetive agiu com perspicácia.
+suscetível|Que se deixa afetar com facilidade.|Sem vacina, fica-se mais suscetível a doenças.
+prescindir|Passar sem alguma coisa.|Não podemos prescindir da sua ajuda.
+imprescindível|Que não se pode dispensar.|A água é imprescindível à vida.
+ojeriza|Forte antipatia ou aversão.|Ele tem ojeriza a mentiras.
+enxárcia|Conjunto de cabos que sustentam os mastros de um navio.|O marujo subiu pela enxárcia.
+quiproquó|Confusão causada por tomar uma coisa por outra.|A troca de nomes gerou um quiproquó.
+estapafúrdio|Muito esquisito e sem sentido.|Ele deu um palpite estapafúrdio.
+vicissitude|Mudança ou revés ao longo da vida.|Superou cada vicissitude com coragem.
+equidistante|Que está à mesma distância de dois pontos.|A praça é equidistante das duas escolas.
+ubiquidade|Capacidade de estar em toda parte ao mesmo tempo.|A ubiquidade dos celulares é evidente.
+escrutínio|Exame minucioso ou apuração de votos.|O plano passou por rigoroso escrutínio.
+idôneo|Que é honesto e digno de confiança.|Procure um profissional idôneo.
+inexorável|Que não cede a pedidos nem pode ser detido.|O tempo é inexorável.
+loquaz|Que fala muito e com facilidade.|O convidado estava loquaz naquela noite.
+mendigar|Pedir esmola ou implorar.|Ninguém deveria mendigar atenção.
+misantropo|Quem tem aversão à convivência humana.|O personagem era um misantropo.
+obnubilar|Tornar obscuro ou confuso o pensamento.|O cansaço pode obnubilar o raciocínio.
+pusilânime|Que não tem coragem nem firmeza.|O líder foi pusilânime diante da crise.
+recrudescer|Voltar a aumentar de intensidade.|O frio deve recrudescer à noite.
+sesquicentenário|Aniversário de cento e cinquenta anos.|A cidade festejou seu sesquicentenário.
+taciturno|Que fala pouco e parece triste.|O rapaz andava taciturno.
+verossímil|Que parece verdadeiro.|O enredo do filme é verossímil.
+xilogravura|Gravura feita com matriz de madeira.|A capa do cordel traz uma xilogravura.
+zênite|Ponto mais alto do céu acima do observador.|O sol chegou ao zênite.
+abscesso|Acúmulo de pus em um tecido do corpo.|O dentista drenou o abscesso.
+adolescência|Fase entre a infância e a vida adulta.|A adolescência traz muitas descobertas.
+excêntrico|Que foge dos costumes comuns.|O vizinho é um senhor excêntrico.
+exegese|Interpretação cuidadosa de um texto.|O estudioso fez a exegese do trecho.
+hermenêutica|Teoria da interpretação.|A hermenêutica é estudada no curso de Direito.
+hipotenusa|Lado maior de um triângulo retângulo.|Calcule a hipotenusa do triângulo.
+incandescente|Que brilha por estar muito quente.|O ferro saiu incandescente do forno.
+magnanimidade|Grandeza de alma e generosidade.|O vencedor agiu com magnanimidade.
+ininteligível|Que não se consegue entender.|O recado estava ininteligível.
+concupiscência|Desejo intenso de bens ou prazeres.|O sermão alertou contra a concupiscência.
+filantropia|Amor à humanidade expresso em ações de ajuda.|A empresária dedica-se à filantropia.
+heterogêneo|Formado por elementos diferentes.|A turma é um grupo heterogêneo.
+onomatopeia|Palavra que imita um som.|O quadrinho usa uma onomatopeia para a explosão.
+plebiscito|Consulta em que o povo vota sobre um tema.|O país convocou um plebiscito.
+triglicerídeo|Tipo de gordura medido em exames de sangue.|O exame mostrou o nível de triglicerídeo.
+caleidoscópio|Tubo com espelhos que forma desenhos coloridos.|A criança girava o caleidoscópio.
+circunspecto|Que age com seriedade e cautela.|O diretor permaneceu circunspecto.
+idiossincrático|Próprio do jeito particular de uma pessoa.|Ele tem um humor idiossincrático.
+`;
+const BANK=[[],[],[]];
+(function(){let l=0;for(const ln of RAW.trim().split('\n')){if(ln[0]==='#'){l=+ln[1];continue}const [w,m,f]=ln.split('|');BANK[l].push({w:w.normalize('NFC'),m,f})}})();
+const LEVELS=['Classificatória','Semifinal','Final'];
+const KEY='soletraja-v1', TIME=60000, TRAIN=10;
+const $=id=>document.getElementById(id);
+
+/* ===== interpretação das letras (nunca consulta a palavra sorteada) ===== */
+const NAMES={
+a:'a á à ah ha há',b:'b bê be',c:'c cê ce se sê',d:'d dê de',e:'e é ê eh',f:'f efe éfe efi éfi',g:'g gê ge',
+h:'h agá aga',i:'i í ih',j:'j jota jóta ji',k:'k cá ca kah capa kapa',l:'l ele éle eli éli',m:'m eme ême emi',
+n:'n ene êne eni',o:'o ó ô oh',p:'p pê pe',q:'q quê que kê',r:'r erre érre erri',s:'s esse ésse essi',
+t:'t tê te',u:'u ú uh',v:'v vê ve',w:'w dáblio dablio dábliu dabliu',x:'x xis chis xiz',y:'y ípsilon ipsilon ipsolon',
+z:'z zê ze','ç':'ç','-':'hífen hifen traço -'};
+const TOKEN={};for(const [l,s] of Object.entries(NAMES))for(const n of s.split(' '))TOKEN[n]=l;
+const PLURAL={erres:'r',esses:'s',emes:'m',enes:'n',eles:'l',as:'a',es:'e',os:'o','cês':'c','pês':'p','tês':'t'};
+const MODS={agudo:{a:'á',e:'é',i:'í',o:'ó',u:'ú'},til:{a:'ã',o:'õ'},circunflexo:{a:'â',e:'ê',o:'ô'},crase:{a:'à'},cedilha:{c:'ç'}};
+const MODWORD={agudo:'agudo',til:'til',tio:'til',circunflexo:'circunflexo','chapéu':'circunflexo',chapeu:'circunflexo',crase:'crase',grave:'crase',cedilha:'cedilha',cedilhado:'cedilha'};
+const norm=s=>s.normalize('NFC').toLowerCase().replace(/[.,;:!?…"']/g,' ').replace(/\s+/g,' ').trim();
+const loose=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+
+/* devolve a lista de operações ou null se qualquer parte não for entendida */
+function parseSpelling(text){
+  let s=norm(text);
+  if(s==='-')return [{add:'-'}];
+  s=s.replace(/-/g,' ');
+  const t=s.split(' ').filter(Boolean), ops=[];
+  for(let i=0;i<t.length;i++){
+    const k=t[i];
+    if(k==='apagar'||k==='apaga'){ops.push({del:1});continue}
+    if(k==='limpar'||k==='recomeçar'){ops.push({clear:1});continue}
+    if(k==='confirmar'||k==='confirmo'||k==='pronto'){ops.push({done:1});continue}
+    if(k==='com'||k==='acento'||k==='letra')continue;
+    if(MODWORD[k]){ops.push({mod:MODWORD[k]});continue}
+    if(k==='dois'||k==='duas'||k==='duplo'||k==='dupla'){
+      const n=t[i+1], l=TOKEN[n]||PLURAL[n];
+      if(!l)return null;ops.push({add:l},{add:l});i++;continue}
+    if(k==='erres'||k==='esses'){ops.push({add:PLURAL[k]},{add:PLURAL[k]});continue}
+    let l=TOKEN[k];
+    if(!l)return null;
+    ops.push({add:l});
+    /* "B de bola" */
+    const ex=t[i+2];
+    if(t[i+1]==='de'&&ex&&ex.length>=3&&!TOKEN[ex]&&loose(ex)[0]===loose(l)[0])i+=2;
+  }
+  return ops.length?ops:null;
+}
+function applyOps(letters,ops,typed){
+  const out=letters.slice();let done=false,bad=false;
+  for(const o of ops){
+    if(o.add)out.push({c:o.add,t:typed});
+    else if(o.del)out.pop();
+    else if(o.clear)out.length=0;
+    else if(o.done)done=true;
+    else if(o.mod){const last=out[out.length-1];const v=last&&MODS[o.mod][loose(last.c)||last.c];
+      if(v)out[out.length-1]={c:v,t:last.t};else bad=true}
+    if(out.length>60)out.length=60;
+  }
+  return {letters:out,done,bad};
+}
+
+/* ===== estado ===== */
+let G=null;            // partida (salva no navegador)
+let phase='setup';     // setup | ready | announce | waiting | spelling | confirm | result | end
+let letters=[], timeLeft=TIME, speaking=false, speakId=0, judge=false, lastTick=0;
+
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}};
+const load=()=>{try{const g=JSON.parse(localStorage.getItem(KEY));return g&&g.players&&g.alive&&!g.over?g:null}catch(e){return null}};
+const wipe=()=>{try{localStorage.removeItem(KEY)}catch(e){}};
+
+function newGame(names){
+  G={players:names.map(n=>({name:n,score:0,outRound:null})),alive:names.map((_,i)=>i),round:1,idx:0,failed:[],used:[],current:null,over:false,champ:null,notice:''};
+  save();
+}
+const training=()=>G.players.length===1;
+const level=()=>G.round<=2?0:G.round<=4?1:2;
+function drawWord(){
+  if(G.current)return;
+  let lv=level();
+  let pool=[];
+  for(const l of [lv,2,1,0]){pool=BANK[l].filter(x=>!G.used.includes(x.w));if(pool.length){lv=l;break}}
+  if(!pool.length){G.used=[];pool=BANK[lv]}
+  const x=pool[Math.floor(Math.random()*pool.length)];
+  G.used.push(x.w);G.current={...x,lv};save();
+}
+/* registra o resultado e já avança a fila: recarregar a página não altera nada */
+function settle(ok){
+  const p=G.alive[G.idx];
+  if(ok)G.players[p].score+=10*(G.current.lv+1);else G.failed.push(p);
+  G.current=null;G.idx++;G.notice='';
+  if(training()){
+    G.round++;G.idx=0;G.failed=[];
+    if(G.round>TRAIN)G.over=true;
+  }else if(G.idx>=G.alive.length){
+    if(G.failed.length===G.alive.length)G.notice='Todos erraram: ninguém sai.';
+    else{
+      for(const f of G.failed)G.players[f].outRound=G.round;
+      G.alive=G.alive.filter(a=>!G.failed.includes(a));
+      if(G.failed.length)G.notice='Eliminados: '+G.failed.map(f=>G.players[f].name).join(', ');
+    }
+    G.failed=[];G.idx=0;G.round++;
+    if(G.alive.length===1){G.over=true;G.champ=G.alive[0]}
+    else if(G.alive.length===2)G.notice+=' Duelo final: morte súbita!';
+  }
+  save();
+}
+
+/* ===== sons ===== */
+let actx=null;
+function beep(seq,type){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();
+    seq.forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*.13;
+      o.type=type||'triangle';o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
+      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.27)})}catch(e){}
+}
+
+/* ===== voz do apresentador ===== */
+const TTS=window.speechSynthesis;
+const ptVoice=()=>{if(!TTS)return null;const v=TTS.getVoices().filter(v=>/^pt/i.test(v.lang));return v.find(v=>/br/i.test(v.lang))||v[0]||null};
+function say(text,then){
+  const id=++speakId;speaking=true;Mic.pause();render();
+  let ended=false,timer;
+  const finish=()=>{if(ended||id!==speakId)return;ended=true;clearTimeout(timer);
+    setTimeout(()=>{if(id!==speakId)return;speaking=false;if(then)then();Mic.sync();render()},350)};
+  if(!TTS||typeof SpeechSynthesisUtterance==='undefined'){setTimeout(finish,100);return}
+  try{
+    TTS.cancel();
+    const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';u.rate=.9;const v=ptVoice();if(v)u.voice=v;
+    u.onend=finish;u.onerror=finish;say.keep=u;
+    timer=setTimeout(finish,3000+text.length*110);   /* alguns navegadores não avisam o fim */
+    TTS.speak(u);
+  }catch(e){finish()}
+}
+function hush(){speakId++;speaking=false;try{TTS&&TTS.cancel()}catch(e){}}
+
+/* ===== microfone ===== */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const Mic={
+  rec:null,blocked:!SR,timer:null,
+  wanted(){return !this.blocked&&!speaking&&(phase==='waiting'||phase==='spelling'||phase==='confirm')},
+  pause(){clearTimeout(this.timer);const r=this.rec;this.rec=null;if(r){try{r.abort()}catch(e){}}},
+  sync(){
+    if(!this.wanted()){this.pause();return}
+    if(this.rec)return;
+    clearTimeout(this.timer);
+    const r=new SR();r.lang='pt-BR';r.continuous=true;r.interimResults=false;r.maxAlternatives=5;
+    r.onresult=e=>{if(this.rec!==r)return;
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        if(this.rec!==r)return;                       /* descarta o resto se o microfone foi pausado */
+        const res=e.results[i];if(!res.isFinal)continue;
+        heard(Array.from(res,a=>a.transcript))}};
+    r.onerror=e=>{if(this.rec!==r)return;
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){this.blocked=true;msg('Microfone bloqueado. Libere o microfone no cadeado da barra de endereço e toque em "Reativar microfone". Enquanto isso, use o teclado.','bad')}
+      else if(e.error==='audio-capture'){this.blocked=true;msg('Nenhum microfone encontrado. Conecte um e toque em "Reativar microfone".','bad')}
+      else if(e.error==='network')msg('O reconhecimento de voz precisa de internet. Verifique a conexão ou use o teclado.','bad')};
+    r.onend=()=>{if(this.rec!==r)return;this.rec=null;this.timer=setTimeout(()=>{this.sync();render()},400);render()};
+    this.rec=r;
+    try{r.start()}catch(e){this.rec=null;this.timer=setTimeout(()=>this.sync(),600)}
+  }
+};
+
+function heard(alts){
+  if(speaking||!G||!G.current)return;
+  const target=loose(G.current.w);
+  const list=alts.map(norm).filter(Boolean);if(!list.length)return;
+  const first=list[0];
+  const saidWord=list.some(a=>loose(a)===target);
+  const help=()=>{
+    if(/\b(repita|repetir|repete|de novo)\b/.test(first)){ask('rep');return true}
+    if(/\b(significado|definição)\b/.test(first)){ask('sig');return true}
+    if(/\b(frase|aplicação)\b/.test(first)){ask('fra');return true}
+    return false};
+  if(phase==='waiting'){
+    if(saidWord){startSpelling();return}
+    if(help())return;
+    if(/\b(soletrar|começar)\b/.test(first)){startSpelling();return}
+    msg('Não entendi. Diga a palavra, "repita", "significado", "frase" ou "soletrar".');
+  }else if(phase==='confirm'){
+    if(/^(não|voltar|corrigir)\b/.test(first))back();
+    else if(/^(sim|confirmo|confirmar|confirmado)\b/.test(first))judgeNow();
+    else msg('Diga "sim" para confirmar ou "não" para voltar.');
+  }else if(phase==='spelling'){
+    if(saidWord){
+      if(letters.length)toConfirm();else msg('Falar a palavra inteira não conta. Soletre letra por letra.');
+      return}
+    if(!letters.length&&help())return;
+    for(const a of list){const ops=parseSpelling(a);if(ops){put(ops,false);return}}
+    beep([180],'square');msg('Não entendi essa letra. Repita devagar, com uma pausa entre as letras.','bad');
+  }
+}
+
+/* ===== ações ===== */
+function msg(t,cls){const m=$('msg');m.textContent=t||'';m.className=cls||''}
+function intro(){
+  if(phase!=='ready')return;
+  drawWord();phase='announce';letters=[];timeLeft=TIME;msg('');
+  beep([523,659,784]);
+  const name=G.players[G.alive[G.idx]].name;
+  say(name+', sua palavra é: '+G.current.w+'.',()=>{phase='waiting';msg('Diga a palavra para começar a soletrar, ou peça ajuda.')});
+}
+function ask(k){
+  if(speaking||!(phase==='waiting'||(phase==='spelling'&&!letters.length)))return;
+  const c=G.current;
+  say(k==='rep'?'A palavra é: '+c.w+'.':k==='sig'?'Significado: '+c.m:'Frase: '+c.f);
+}
+function startSpelling(){
+  if(phase!=='waiting'||speaking)return;
+  phase='spelling';lastTick=Date.now();beep([784,988]);
+  msg('Valendo! Fale uma letra de cada vez. Ao terminar, repita a palavra ou diga "confirmar".');
+  Mic.pause();Mic.sync();render();
+}
+function put(ops,typed){
+  if(phase!=='spelling'||speaking)return;
+  const r=applyOps(letters,ops,typed);letters=r.letters;
+  beep([880]);msg(r.bad?'Esse acento não combina com a última letra.':'',r.bad?'bad':'');
+  if(r.done)toConfirm();else render();
+}
+function toConfirm(){
+  if(phase!=='spelling'||speaking)return;
+  if(!letters.length){msg('Soletre pelo menos uma letra.');return}
+  tick();if(phase!=='spelling')return;
+  phase='confirm';msg('Confirma a sua resposta? Diga "sim" ou "não".');
+  say('Você confirma?');
+}
+function back(){if(phase!=='confirm')return;hush();phase='spelling';lastTick=Date.now();msg('Continue soletrando.');Mic.pause();Mic.sync();render()}
+function judgeNow(timeout){
+  if(!(phase==='confirm'||(timeout&&phase==='spelling')))return;
+  hush();
+  const w=G.current.w, got=letters.map(x=>x.c).join(''), ok=!timeout&&got===w;
+  const name=G.players[G.alive[G.idx]].name, typed=letters.some(x=>x.t);
+  phase='result';Mic.pause();settle(ok);
+  const box=$('verdict');box.textContent='';
+  const add=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;box.appendChild(e);return e};
+  add('h2',ok?'✔ CERTA RESPOSTA!':timeout?'⏰ TEMPO ESGOTADO':'✘ RESPOSTA ERRADA',ok?'ok':'bad');
+  add('p',name+(typed?' (usou o teclado)':''));
+  add('div',w.toUpperCase().split('').join(' '),'answer');
+  if(!ok){
+    let i=0;while(i<w.length&&got[i]===w[i])i++;
+    add('p',got?'Você soletrou: '+got.toUpperCase().split('').join(' '):'Nenhuma letra foi registrada.');
+    if(got&&!timeout)add('p',i<w.length?'O primeiro erro foi na '+(i+1)+'ª letra.':'Sobraram letras no final.');
+  }
+  if(G.notice)add('p',G.notice,'gold');
+  msg('');beep(ok?[523,659,784,1047]:[220,160],ok?'triangle':'sawtooth');
+  say(ok?'Certa resposta!':timeout?'Tempo esgotado!':'Resposta errada.');
+}
+function next(){
+  if(phase!=='result')return;hush();
+  if(G.over){finish();return}
+  phase='ready';letters=[];timeLeft=TIME;msg('');render();
+}
+function finish(){
+  phase='end';Mic.pause();wipe();
+  const list=$('podium');list.textContent='';
+  const champ=G.champ;
+  const order=G.players.map((p,i)=>({...p,i,r:i===champ?Infinity:p.outRound||0})).sort((a,b)=>b.r-a.r||b.score-a.score);
+  let pos=0,prev=null;
+  order.forEach((p,k)=>{if(p.r!==prev){pos=k+1;prev=p.r}
+    const li=document.createElement('div');li.className='row';
+    li.textContent=(training()?'🎯':['🥇','🥈','🥉'][pos-1]||pos+'º')+' '+p.name+' — '+p.score+' pontos';list.appendChild(li)});
+  $('endTitle').textContent=training()?'Treino concluído!':'🏆 '+G.players[champ].name+' venceu!';
+  beep([523,659,784,1047,784,1047]);render();
+}
+function quit(){
+  if(!confirm('Encerrar a partida atual?'))return;
+  hush();Mic.pause();wipe();G=null;phase='setup';msg('');render();
+}
+
+/* ===== tempo ===== */
+function tick(){
+  const now=Date.now();
+  if(phase==='spelling'&&!speaking){
+    timeLeft=Math.max(0,timeLeft-(now-lastTick));
+    if(timeLeft===0){lastTick=now;judgeNow(true);return}
+    $('clock').textContent=Math.ceil(timeLeft/1000);
+  }
+  lastTick=now;
+}
+setInterval(tick,200);
+
+/* ===== tela ===== */
+function render(){
+  const show=(id,v)=>$(id).classList.toggle('hide',!v);
+  show('setup',phase==='setup');show('end',phase==='end');
+  const inGame=!!G&&phase!=='setup'&&phase!=='end';
+  show('game',inGame);
+  if(!inGame)return;
+  show('turn',phase!=='result');show('result',phase==='result');
+  show('startBox',phase==='ready');show('play',['announce','waiting','spelling','confirm'].includes(phase));
+  if(phase!=='result'){
+    const p=G.players[G.alive[G.idx]];
+    $('phaseName').textContent=training()?'Treino '+G.round+'/'+TRAIN+' • '+LEVELS[level()]:'Rodada '+G.round+' • '+LEVELS[level()];
+    $('who').textContent=p.name;
+    $('notice').textContent=phase==='ready'?G.notice:'';
+  }
+  const sc=$('score');sc.textContent='';
+  G.players.forEach((p,i)=>{const s=document.createElement('span');
+    s.className='chip'+(p.outRound?' out':'')+(phase!=='result'&&G.alive[G.idx]===i?' now':'');
+    s.textContent=p.name+' · '+p.score;sc.appendChild(s)});
+  const sp=phase==='spelling';
+  $('clock').textContent=Math.ceil(timeLeft/1000);
+  const L=$('letters');L.textContent='';
+  letters.forEach(x=>{const s=document.createElement('span');s.className='tile'+(x.t?' typed':'');s.textContent=x.c.toUpperCase();L.appendChild(s)});
+  const helpOk=!speaking&&(phase==='waiting'||(sp&&!letters.length));
+  for(const id of ['bRep','bSig','bFra'])$(id).disabled=!helpOk;
+  show('bStart',phase==='waiting');$('bStart').disabled=speaking;
+  show('spellTools',sp);show('confirmTools',phase==='confirm');
+  for(const b of document.querySelectorAll('#spellTools button'))b.disabled=speaking;
+  const m=$('mic');
+  m.textContent=Mic.blocked?'🎙️ Microfone indisponível':speaking?'🔊 Apresentador falando…':Mic.rec?'🔴 Ouvindo…':'🎙️ Microfone em espera';
+  show('bMic',Mic.blocked&&!!SR);
+  show('judge',judge&&['waiting','spelling','confirm'].includes(phase));
+  if(phase!=='waiting'&&phase!=='spelling'&&phase!=='confirm')$('secret').textContent='';
+}
+
+/* ===== início ===== */
+function addPlayer(v){
+  const box=$('names');if(box.children.length>=8)return;
+  const i=document.createElement('input');i.maxLength=16;i.placeholder='Jogador '+(box.children.length+1);i.value=v||'';box.appendChild(i);
+}
+function begin(isTraining){
+  let names=[...$('names').children].map((i,k)=>i.value.trim()||'Jogador '+(k+1));
+  if(isTraining)names=names.slice(0,1);
+  names=names.map((n,i)=>names.indexOf(n)<i?n+' ('+(i+1)+')':n);
+  judge=$('judgeOpt').checked||!TTS||(TTS.getVoices().length>0&&!ptVoice());
+  newGame(names);phase='ready';letters=[];timeLeft=TIME;msg('');beep([523,784]);render();
+}
+function init(){
+  addPlayer();addPlayer();
+  $('bAdd').onclick=()=>addPlayer();
+  $('bDel').onclick=()=>{const b=$('names');if(b.children.length>2)b.lastChild.remove()};
+  $('bPlay').onclick=()=>begin(false);$('bTrain').onclick=()=>begin(true);
+  $('bGo').onclick=intro;$('bRep').onclick=()=>ask('rep');$('bSig').onclick=()=>ask('sig');$('bFra').onclick=()=>ask('fra');
+  $('bStart').onclick=startSpelling;
+  $('bUndo').onclick=()=>put([{del:1}],true);$('bClear').onclick=()=>put([{clear:1}],true);$('bDone').onclick=toConfirm;
+  $('bYes').onclick=()=>judgeNow();$('bNo').onclick=back;$('bNext').onclick=next;$('bQuit').onclick=quit;
+  $('bAgain').onclick=()=>{G=null;phase='setup';render()};
+  $('bMic').onclick=()=>{Mic.blocked=false;msg('');Mic.sync();render()};
+  const peek=v=>{$('secret').textContent=v&&G&&G.current?G.current.w.toUpperCase()+' — '+G.current.m+' Frase: '+G.current.f:''};
+  const s=$('bPeek');s.onpointerdown=()=>peek(true);s.onpointerup=s.onpointerleave=s.onpointercancel=()=>peek(false);
+  for(const c of 'abcdefghijklmnopqrstuvwxyzçáàâãéêíóôõú-'){
+    const b=document.createElement('button');b.textContent=c.toUpperCase();b.className='key';b.onclick=()=>put([{add:c}],true);$('keys').appendChild(b)}
+  if(!SR){$('warn').textContent='Este navegador não reconhece voz. Abra no Google Chrome ou no Microsoft Edge. Aqui só o teclado funciona.'}
+  if(TTS){TTS.getVoices();}
+  const g=load();
+  if(g){$('resume').classList.remove('hide');$('bResume').onclick=()=>{G=g;judge=$('judgeOpt').checked||!TTS;phase='ready';letters=[];timeLeft=TIME;render()}}
+  render();
+}
+init();
+
+</script></body></html>
